@@ -79,12 +79,16 @@ Light < <input id="lightMin" type="number"> lux<br><br>
 <div id="apiStatus" class="status">Checking API...</div>
 
 </div>
-
 <script>
 const TOKEN = "CpIY3CGj_fA7vQaKZ_UXrlYxKaCJslxr";
 const DOMAIN = "https://smartbox89.com";
 
-// โหลดค่า default หรือค่าที่เคยบันทึก
+// proxy หลายตัว เผื่อตัวแรกพัง
+const PROXIES = [
+  "https://corsproxy.io/?",
+  "https://api.allorigins.win/raw?url="
+];
+
 function loadSettings(){
   document.getElementById("tempMax").value =
     localStorage.getItem("tempMax") || 35;
@@ -104,15 +108,44 @@ function saveSettings(){
   alert("บันทึกแล้ว");
 }
 
-async function safeGet(vpin){
-  try{
-    const res = await fetch(`${DOMAIN}/${TOKEN}/get/${vpin}?_=${Date.now()}`);
-    if(!res.ok) throw new Error();
-    const data = await res.json();
-    return parseFloat(data[0]);
-  }catch{
-    return null;
+// fetch แบบเสถียร
+async function fetchWithFallback(url){
+
+  // ลอง proxy ก่อน
+  for(let proxy of PROXIES){
+    try{
+      const res = await fetch(proxy + url);
+      if(res.ok){
+        return await res.json();
+      }
+    }catch(e){
+      console.log("Proxy failed:", proxy);
+    }
   }
+
+  // ลอง direct call เผื่อ server เปิด CORS แล้ว
+  try{
+    const res = await fetch(url);
+    if(res.ok){
+      return await res.json();
+    }
+  }catch(e){
+    console.log("Direct call failed");
+  }
+
+  return null;
+}
+
+async function safeGet(vpin){
+
+  const url =
+    `${DOMAIN}/${TOKEN}/get/${vpin}?_=${Date.now()}`;
+
+  const data = await fetchWithFallback(url);
+
+  if(!data) return null;
+
+  return parseFloat(data[0]);
 }
 
 async function updateData(){
@@ -123,28 +156,35 @@ async function updateData(){
   const l = await safeGet("V4");
 
   if(t===null || h===null || s===null){
-    document.getElementById("apiStatus").innerText = "API Offline";
-    document.getElementById("apiStatus").className = "status offline";
+    document.getElementById("apiStatus").innerText =
+      "API Offline";
+    document.getElementById("apiStatus").className =
+      "status offline";
     document.getElementById("message").innerText =
-      "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้";
+      "เชื่อมต่อ API ไม่ได้";
     return;
   }
 
-  document.getElementById("apiStatus").innerText = "API Online";
-  document.getElementById("apiStatus").className = "status online";
+  document.getElementById("apiStatus").innerText =
+    "API Online";
+  document.getElementById("apiStatus").className =
+    "status online";
 
-  document.getElementById("temp").innerText = t+" °C";
-  document.getElementById("humid").innerText = h+" %";
-  document.getElementById("soil").innerText = s+" %";
+  document.getElementById("temp").innerText =
+    t + " °C";
+  document.getElementById("humid").innerText =
+    h + " %";
+  document.getElementById("soil").innerText =
+    s + " %";
   document.getElementById("light").innerText =
-    (l!==null ? l+" lux" : "--");
+    (l!==null ? l + " lux" : "--");
 
-  const tempMax = parseFloat(
-    document.getElementById("tempMax").value);
-  const soilMin = parseFloat(
-    document.getElementById("soilMin").value);
-  const lightMin = parseFloat(
-    document.getElementById("lightMin").value);
+  const tempMax =
+    parseFloat(document.getElementById("tempMax").value);
+  const soilMin =
+    parseFloat(document.getElementById("soilMin").value);
+  const lightMin =
+    parseFloat(document.getElementById("lightMin").value);
 
   let mood="😊";
   let msg="ต้นไม้สุขภาพดี";
@@ -170,6 +210,7 @@ loadSettings();
 updateData();
 setInterval(updateData,5000);
 </script>
+
 
 </body>
 </html>
